@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>九九クエスト・オーバーライブ</title>
+    <style>
+        :root {
+            --gb-body: #34495e;
+            --gb-screen: #d0d7be;
+            --gb-text: #1a1a1a;
+            --danger: #e74c3c;
+            --correct: #27ae60;
+        }
+
+        body {
+            background-color: #000;
+            font-family: 'Hiragino Kaku Gothic ProN', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        #game-frame {
+            width: 100%;
+            max-width: 420px;
+            background: var(--gb-body);
+            padding: 15px;
+            border-radius: 15px;
+            box-shadow: 0 10px 0 #222;
+        }
+
+        /* 画面エリア */
+        #screen {
+            background-color: var(--gb-screen);
+            border: 8px solid #222;
+            border-radius: 5px;
+            height: 300px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            color: var(--gb-text);
+        }
+
+        /* タイムゲージ */
+        #timer-container {
+            width: 100%;
+            height: 12px;
+            background: #99a286;
+            border-bottom: 2px solid #222;
+        }
+        #timer-bar {
+            width: 100%;
+            height: 100%;
+            background: var(--danger);
+            transition: width 0.1s linear;
+        }
+
+        /* バトルビュー */
+        .battle-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        #monster { font-size: 60px; z-index: 1; transition: 0.1s; }
+        #q-text { font-size: 65px; font-weight: 900; margin: 0; }
+        #a-box {
+            font-size: 40px;
+            background: rgba(255,255,255,0.3);
+            min-width: 100px;
+            text-align: center;
+            border: 2px solid var(--gb-text);
+            color: #d35400;
+            font-weight: bold;
+        }
+
+        /* 攻撃エフェクト */
+        #slash {
+            position: absolute;
+            font-size: 120px;
+            display: none;
+            z-index: 10;
+            animation: slash-anim 0.3s forwards;
+            pointer-events: none;
+        }
+        @keyframes slash-anim {
+            0% { transform: scale(0) rotate(-45deg); opacity: 1; }
+            100% { transform: scale(1.5) rotate(45deg); opacity: 0; }
+        }
+
+        /* フラッシュ演出 */
+        .flash-white { animation: flash-w 0.2s; }
+        @keyframes flash-w { 0% { background: #fff; } 100% { background: var(--gb-screen); } }
+
+        /* ステータス */
+        .status-bar {
+            background: rgba(0,0,0,0.1);
+            padding: 4px 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        /* キーパッド */
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 15px;
+        }
+
+        .btn {
+            border: none;
+            border-radius: 8px;
+            padding: 18px 0;
+            font-size: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.3);
+            background: #ecf0f1;
+        }
+        .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.3); }
+        .btn-action { background: #bdc3c7; }
+        .btn-submit {
+            grid-column: span 3;
+            background: var(--danger);
+            color: white;
+            padding: 22px;
+            font-size: 26px;
+            margin-top: 5px;
+        }
+
+        /* メッセージ */
+        #msg-layer {
+            position: absolute;
+            top: 50%; width: 100%;
+            text-align: center;
+            font-size: 30px;
+            font-weight: bold;
+            display: none;
+            z-index: 20;
+            text-shadow: 2px 2px 0 #fff;
+        }
+
+        #overlay {
+            position: absolute; inset: 0; background: var(--gb-screen);
+            z-index: 100; display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+        }
+
+        .shake { animation: shake 0.3s infinite; }
+        @keyframes shake { 0% { transform: translate(2px, 2px); } 50% { transform: translate(-2px, -2px); } }
+    </style>
+</head>
+<body>
+
+    <div id="game-frame">
+        <div id="screen">
+            <div id="overlay">
+                <h1 style="margin:0">九九 QUEST</h1>
+                <p id="level-disp">Ready?</p>
+                <button class="btn btn-submit" onclick="startGame()">冒険をはじめる</button>
+            </div>
+
+            <div id="timer-container"><div id="timer-bar"></div></div>
+            <div class="status-bar">
+                <span>HP: <span id="hp">5</span></span>
+                <span id="lv-text">LV. 1</span>
+                <span>SCORE: <span id="score">0</span></span>
+            </div>
+            
+            <div class="battle-view" id="view">
+                <div id="monster">👾</div>
+                <div id="q-text">--×--</div>
+                <div id="a-box">?</div>
+                <div id="slash">⚔️</div>
+                <div id="msg-layer">MISS!</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn" onclick="input(7)">7</button>
+            <button class="btn" onclick="input(8)">8</button>
+            <button class="btn" onclick="input(9)">9</button>
+            <button class="btn" onclick="input(4)">4</button>
+            <button class="btn" onclick="input(5)">5</button>
+            <button class="btn" onclick="input(6)">6</button>
+            <button class="btn" onclick="input(1)">1</button>
+            <button class="btn" onclick="input(2)">2</button>
+            <button class="btn" onclick="input(3)">3</button>
+            <button class="btn btn-action" onclick="clr()">C</button>
+            <button class="btn" onclick="input(0)">0</button>
+            <button class="btn btn-action" onclick="back()">←</button>
+            <button class="btn btn-submit" onclick="attack()">こうげき！！</button>
+        </div>
+    </div>
+
+    <script>
+        let hp, score, ans, inputStr, isLock, timer, timeMax;
+        const monsters = ['👾','🐉','👹','💀','🤖','🦖','🦁','🦂'];
+
+        function startGame() {
+            hp = 5; score = 0;
+            document.getElementById('overlay').style.display = 'none';
+            updateUI();
+            next();
+        }
+
+        function next() {
+            isLock = false; inputStr = "";
+            document.getElementById('a-box').textContent = "?";
+            document.getElementById('a-box').style.color = "";
+            document.getElementById('monster').style.transform = "scale(1)";
+            document.getElementById('monster').textContent = monsters[Math.floor(Math.random()*monsters.length)];
+            
+            const n1 = Math.floor(Math.random()*9)+1;
+            const n2 = Math.floor(Math.random()*9)+1;
+            ans = n1 * n2;
+            document.getElementById('q-text').textContent = `${n1}×${n2}`;
+            
+            // スコアに応じて制限時間を短縮 (初期10秒、最小2秒)
+            timeMax = Math.max(20, 100 - (score * 3));
+            startTimer(timeMax);
+        }
+
+        function startTimer(limit) {
+            if(timer) clearInterval(timer);
+            let current = limit;
+            const bar = document.getElementById('timer-bar');
+            timer = setInterval(() => {
+                current--;
+                let percent = (current / limit) * 100;
+                bar.style.width = percent + "%";
+                if(percent < 30) bar.classList.add('shake'); else bar.classList.remove('shake');
+                
+                if(current <= 0) {
+                    clearInterval(timer);
+                    onDamage("TIME UP!");
+                }
+            }, 100);
+        }
+
+        function attack() {
+            if(isLock || inputStr === "") return;
+            isLock = true;
+            clearInterval(timer);
+
+            if(parseInt(inputStr) === ans) {
+                score++;
+                // 攻撃演出
+                const s = document.getElementById('slash');
+                s.style.display = "block";
+                document.getElementById('view').classList.add('flash-white');
+                document.getElementById('monster').style.transform = "scale(0.5) rotate(20deg)";
+                
+                setTimeout(() => {
+                    s.style.display = "none";
+                    document.getElementById('view').classList.remove('flash-white');
+                    updateUI();
+                    next();
+                }, 400);
+            } else {
+                onDamage("MISS!");
+            }
+        }
+
+        function onDamage(msg) {
+            hp--;
+            updateUI();
+            const ml = document.getElementById('msg-layer');
+            ml.textContent = msg;
+            ml.style.display = "block";
+            document.getElementById('view').classList.add('shake');
+            
+            setTimeout(() => {
+                ml.style.display = "none";
+                document.getElementById('view').classList.remove('shake');
+                if(hp <= 0) gameOver(); else next();
+            }, 800);
+        }
+
+        function updateUI() {
+            document.getElementById('hp').textContent = hp;
+            document.getElementById('score').textContent = score;
+            const lv = Math.floor(score / 5) + 1;
+            document.getElementById('lv-text').textContent = "LV." + lv;
+        }
+
+        function gameOver() {
+            const ov = document.getElementById('overlay');
+            ov.style.display = 'flex';
+            ov.innerHTML = `<h1>GAME OVER</h1><p>SCORE: ${score}</p><button class="btn btn-submit" onclick="location.reload()">リベンジする</button>`;
+        }
+
+        function input(n) { if(!isLock && inputStr.length < 2) { inputStr += n; document.getElementById('a-box').textContent = inputStr; } }
+        function clr() { if(!isLock) { inputStr = ""; document.getElementById('a-box').textContent = "?"; } }
+        function back() { if(!isLock) { inputStr = inputStr.slice(0,-1); document.getElementById('a-box').textContent = inputStr || "?"; } }
+    </script>
+</body>
+</html>
